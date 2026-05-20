@@ -3,116 +3,63 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Message pour Ivan</title>
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <title>Message pour l'ESP32</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     
     <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f0f2f5;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            margin: 0;
-        }
-        .container {
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            text-align: center;
-            width: 90%;
-            max-width: 400px;
-        }
-        input {
-            width: 90%;
-            padding: 12px;
-            margin: 20px 0;
-            border: 1px solid #ccc;
-            border-radius: 6px;
-            font-size: 16px;
-        }
-        button {
-            background-color: #007bff;
-            color: white;
-            border: none;
-            padding: 12px 24px;
-            font-size: 16px;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: background 0.3s;
-        }
-        button:hover { background-color: #0056b3; }
-        #status {
-            margin-top: 15px;
-            font-size: 14px;
-            color: #666;
-        }
+        body { font-family: Arial, sans-serif; text-align: center; background: #f4f4f9; margin-top: 50px; }
+        .container { background: white; padding: 20px; border-radius: 10px; width: 90%; max-width: 400px; margin: auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        input { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; }
+        button { background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <h2>Envoyer un message à l'ESP32</h2>
-        <input type="text" id="msgInput" placeholder="Tape ton texte ici..." maxlength="50">
+        <h2>Envoyer un message</h2>
+        <input type="text" id="pseudoInput" placeholder="Ton pseudo (ex: Bob)" maxlength="6">
+        <input type="text" id="msgInput" placeholder="Ton message..." maxlength="15">
         <button onclick="envoyerMessage()">Envoyer</button>
-        <div id="status">Connexion au serveur...</div>
+        <p id="status"></p>
     </div>
 
     <script>
-        const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
-        const topic_envoi = "ivan_p/maison/ecran";
-        const topic_retour = "ivan_p/maison/ecran/retour"; // Le sujet de confirmation
-        let timerAttente = null;
-
-        client.on('connect', function () {
-            // On s'abonne au sujet de retour dès qu'on est connecté
-            client.subscribe(topic_retour); 
-            document.getElementById('status').innerText = "Prêt à envoyer !";
-            document.getElementById('status').style.color = "green";
-        });
-
-        client.on('error', function (err) {
-            document.getElementById('status').innerText = "Erreur de connexion au serveur";
-            document.getElementById('status').style.color = "red";
-        });
-
-        // Fonction qui s'active quand l'ESP32 nous répond
-        client.on('message', function (topic, message) {
-            if (topic === topic_retour && message.toString() === "OK") {
-                // On annule le timer d'erreur puisqu'on a reçu la réponse
-                clearTimeout(timerAttente); 
-                
-                document.getElementById('status').innerText = "✅ Message lu par l'ESP32 !";
-                document.getElementById('status').style.color = "green";
-                
-                // Remise à zéro de l'interface après 3 secondes
-                setTimeout(() => {
-                    document.getElementById('status').innerText = "Prêt à envoyer !";
-                    document.getElementById('status').style.color = "green";
-                }, 3000);
-            }
-        });
+        // --- TA CONFIGURATION FIREBASE ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBINr3aqzOn1PxsLeD0u6yYFjjg2hgBHdA",
+            authDomain: "ecran-esp32.firebaseapp.com",
+            databaseURL: "https://ecran-esp32-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "ecran-esp32",
+            storageBucket: "ecran-esp32.firebasestorage.app",
+            messagingSenderId: "328063440501",
+            appId: "1:328063440501:web:243174cb60ff9eab6a4a3c",
+            measurementId: "G-27M45FFDPZ"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
 
         function envoyerMessage() {
-            const input = document.getElementById("msgInput");
-            const message = input.value;
+            const pseudo = document.getElementById('pseudoInput').value;
+            const texte = document.getElementById('msgInput').value;
 
-            if (message.trim() !== "") {
-                client.publish(topic_envoi, message);
-                input.value = "";
-                
-                // On affiche un statut d'attente
-                document.getElementById('status').innerText = "⏳ Envoi en cours... (en attente de l'écran)";
-                document.getElementById('status').style.color = "orange";
-                
-                // On lance un chrono : si pas de réponse de l'ESP après 5s, on affiche une erreur
-                timerAttente = setTimeout(() => {
-                    document.getElementById('status').innerText = "❌ Erreur : L'ESP32 est hors ligne ou éteint.";
+            if(texte.trim() !== "" && pseudo.trim() !== "") {
+                db.ref('messages').push({
+                    pseudo: pseudo,
+                    texte: texte,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                }).then(() => {
+                    document.getElementById('msgInput').value = ""; // On vide juste le message, on garde le pseudo
+                    document.getElementById('status').innerText = "✅ Envoyé !";
+                    document.getElementById('status').style.color = "green";
+                    setTimeout(() => document.getElementById('status').innerText = "", 3000);
+                }).catch((error) => {
+                    document.getElementById('status').innerText = "❌ Erreur (Base de données verrouillée ?)";
                     document.getElementById('status').style.color = "red";
-                }, 5000);
+                });
+            } else {
+                alert("N'oublie pas le pseudo ET le message !");
             }
         }
     </script>
