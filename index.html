@@ -62,18 +62,38 @@
     </div>
 
     <script>
-        // Connexion sécurisée au serveur public HiveMQ via WebSockets
         const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
-        const topic = "ivan_p/maison/ecran";
+        const topic_envoi = "ivan_p/maison/ecran";
+        const topic_retour = "ivan_p/maison/ecran/retour"; // Le sujet de confirmation
+        let timerAttente = null;
 
         client.on('connect', function () {
+            // On s'abonne au sujet de retour dès qu'on est connecté
+            client.subscribe(topic_retour); 
             document.getElementById('status').innerText = "Prêt à envoyer !";
             document.getElementById('status').style.color = "green";
         });
 
         client.on('error', function (err) {
-            document.getElementById('status').innerText = "Erreur de connexion";
+            document.getElementById('status').innerText = "Erreur de connexion au serveur";
             document.getElementById('status').style.color = "red";
+        });
+
+        // Fonction qui s'active quand l'ESP32 nous répond
+        client.on('message', function (topic, message) {
+            if (topic === topic_retour && message.toString() === "OK") {
+                // On annule le timer d'erreur puisqu'on a reçu la réponse
+                clearTimeout(timerAttente); 
+                
+                document.getElementById('status').innerText = "✅ Message lu par l'ESP32 !";
+                document.getElementById('status').style.color = "green";
+                
+                // Remise à zéro de l'interface après 3 secondes
+                setTimeout(() => {
+                    document.getElementById('status').innerText = "Prêt à envoyer !";
+                    document.getElementById('status').style.color = "green";
+                }, 3000);
+            }
         });
 
         function envoyerMessage() {
@@ -81,16 +101,18 @@
             const message = input.value;
 
             if (message.trim() !== "") {
-                // Envoi du message sur le sujet exact de l'ESP32
-                client.publish(topic, message);
-                
-                // Retour visuel
+                client.publish(topic_envoi, message);
                 input.value = "";
-                document.getElementById('status').innerText = "Message envoyé avec succès !";
                 
-                setTimeout(() => {
-                    document.getElementById('status').innerText = "Prêt à envoyer !";
-                }, 3000);
+                // On affiche un statut d'attente
+                document.getElementById('status').innerText = "⏳ Envoi en cours... (en attente de l'écran)";
+                document.getElementById('status').style.color = "orange";
+                
+                // On lance un chrono : si pas de réponse de l'ESP après 5s, on affiche une erreur
+                timerAttente = setTimeout(() => {
+                    document.getElementById('status').innerText = "❌ Erreur : L'ESP32 est hors ligne ou éteint.";
+                    document.getElementById('status').style.color = "red";
+                }, 5000);
             }
         }
     </script>
